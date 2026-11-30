@@ -34,6 +34,22 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 .span2{grid-column:span 2}
 @media (max-width:520px){.row3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .btnlab span{visibility:hidden}
+.btnlab{justify-content:flex-end}.btnlab button{width:100%;min-height:36px}
+/* grid form: 3 kolom desktop, 2 kolom HP */
+.fg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:10px}
+.fg .full{grid-column:1/-1;margin:-4px 0 10px}
+.fg .wide{grid-column:span 2}
+@media (max-width:520px){
+  .fg{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fg .wide{grid-column:1/-1}
+  input,select,textarea{font-size:16px}           /* cegah auto-zoom iOS */
+  main{padding:12px}
+  .card{padding:12px}
+}
+/* iOS: input date punya lebar bawaan → meluber ke kolom sebelah */
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;display:block;min-height:36px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+label>input,label>select,label>textarea{min-width:0;max-width:100%}
 fieldset.jujur{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:0 0 10px}
 fieldset legend{font-size:12px;color:var(--muted);padding:0 4px}
 label.chk{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:13px;margin:4px 0}

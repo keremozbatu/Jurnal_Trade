@@ -283,7 +283,7 @@ function openClose(id) {
   const t = T.find(x => x.id === id); if (!t) return;
   $('#dlgBody').innerHTML = `<h2>Tutup ${esc(t.pair)} ${t.side}</h2><p class="hint">Entry ${fp(t.entry)} · SL ${fp(t.sl)} · TP ${fp(t.tp)} · size ${f(t.size)} USDT</p>
    <form id="fc"><div class="row2"><label>Tanggal exit<input type="date" name="exitDate" value="${today()}" required></label>
-   <label>Harga exit<input type="number" step="any" name="exitPrice" required></label></div>
+   <label>Harga exit<input type="number" inputmode="decimal" step="any" name="exitPrice" required></label></div>
    <div class="actions" style="margin:-4px 0 10px"><button type="button" class="ghost" id="cHarga">Ambil harga terakhir</button></div>
    <label>Catatan exit<textarea name="exitNote" rows="2" placeholder="kena SL / TP / exit manual karena..."></textarea></label>
    <p class="err" id="cErr"></p><p id="cPrev" class="hint"></p>

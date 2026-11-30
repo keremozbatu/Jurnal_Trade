@@ -23,25 +23,19 @@
   <div class="grid2">
     <form id="f" autocomplete="off" class="card">
       <h2>Checklist pre-trade</h2>
-      <div class="row3">
-        <label>Pair<input name="pair" placeholder="BTCUSDT" required></label>
+      <div class="fg">
+        <label>Pair<input name="pair" placeholder="BTCUSDT" required autocapitalize="characters"></label>
         <label>Arah<select name="side"><option value="long">Long</option><option value="short">Short</option></select></label>
         <label>Mode<select name="mode"><option value="paper">Paper</option><option value="real">Real</option></select></label>
-      </div>
-      <div class="row3">
         <label>Tanggal<input type="date" name="date" required></label>
-        <label>Perubahan 7 hari (%)<input type="number" step="any" name="chg7d" placeholder="mis. 12,5"></label>
+        <label>Perubahan 7 hari (%)<input type="number" inputmode="decimal" step="any" name="chg7d" placeholder="mis. 12,5"></label>
         <label class="btnlab"><span>&nbsp;</span><button type="button" id="btnHarga" class="ghost">Ambil harga</button></label>
-      </div>
-      <p class="hint" id="hargaInfo">Ambil harga = close candle harian terakhir (Binance, UTC) + perubahan 7 hari. Kalau gagal, isi manual.</p>
-      <div class="row3">
-        <label>Entry<input type="number" step="any" name="entry" required></label>
-        <label>Stop loss<input type="number" step="any" name="sl"></label>
-        <label>Take profit<input type="number" step="any" name="tp"></label>
-      </div>
-      <div class="row3">
-        <label>Size (USDT)<input type="number" step="any" name="size" required></label>
-        <label class="span2">Setup<input name="setup" placeholder="mis. breakout, pullback MA20"></label>
+        <p class="hint full" id="hargaInfo">Ambil harga = close candle harian terakhir (Binance, UTC) + perubahan 7 hari. Kalau gagal, isi manual.</p>
+        <label>Entry<input type="number" inputmode="decimal" step="any" name="entry" required></label>
+        <label>Stop loss<input type="number" inputmode="decimal" step="any" name="sl"></label>
+        <label>Take profit<input type="number" inputmode="decimal" step="any" name="tp"></label>
+        <label>Size (USDT)<input type="number" inputmode="decimal" step="any" name="size" required></label>
+        <label class="wide">Setup<input name="setup" placeholder="mis. breakout, pullback MA20"></label>
       </div>
       <label>Alasan masuk<textarea name="reason" rows="2"></textarea></label>
       <label>Apa yang bisa bikin trade ini salah?<textarea name="wrong" rows="2"></textarea></label>
