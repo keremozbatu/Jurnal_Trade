@@ -1,7 +1,7 @@
 'use strict';
 /* ============ Penyimpanan ============ */
 const LS_T = 'jt_trades_v1', LS_S = 'jt_settings_v1';
-const DEF = { modal: 1000, maxRisk: 1, fee: 0.1, maxTrades7d: 5, gasUrl: '', gasToken: '' };
+const DEF = { modal: 1000, maxRisk: 1, fee: 0.1, maxTrades7d: 5, slPct: 1, rrTarget: 2, gasUrl: '', gasToken: '' };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('Gagal simpan ke browser: ' + e.message); return false; } };
 let S = Object.assign({}, DEF, lsGet(LS_S, {}));
@@ -172,8 +172,30 @@ function refresh() {
   <div class="note">Modal ${f(S.modal)} USDT · fee ${f(S.fee)}%/sisi · paper closed: ${paperDone}/30${d.mode === 'real' && paperDone < 30 ? ' — <b class="neg">belum 30 trade paper, disarankan tetap paper</b>' : ''}</div>`;
   return { d, w, c };
 }
-F.addEventListener('input', refresh);
-F.addEventListener('change', refresh);
+/* ---- isi otomatis SL / TP / size ---- */
+const rndP = (x, e) => +x.toFixed(e >= 100 ? 2 : e >= 1 ? 4 : e >= 0.01 ? 6 : 8);
+function autoFill() {
+  const g = n => F.elements[n];
+  if (!g('auto').checked) { $('#autoInfo').textContent = 'Isi otomatis mati: SL, TP, size diisi manual.'; return; }
+  const e = num(g('entry').value), p = num(g('slPct').value), rr = num(g('rrT').value);
+  if (!(e > 0) || !(p > 0)) { $('#autoInfo').textContent = 'Isi entry (atau Ambil harga) → SL, TP, size terisi otomatis.'; return; }
+  const dir = g('side').value === 'long' ? 1 : -1;
+  g('sl').value = rndP(e * (1 - dir * p / 100), e);
+  g('tp').value = rr > 0 ? rndP(e * (1 + dir * p / 100 * rr), e) : '';
+  let size = (S.modal * S.maxRisk / 100) / (p / 100 + 2 * S.fee / 100), cap = false;
+  if (size > S.modal) { size = S.modal; cap = true; }
+  g('size').value = Math.floor(size * 100) / 100;          // dibulatkan ke bawah → risiko tidak lewat batas
+  $('#autoInfo').textContent = `SL ${f(p)}% · TP ${rr > 0 ? f(rr) + 'R = ' + f(p * rr) + '%' : '—'} · size = risiko ${f(S.maxRisk, 1)}% modal ÷ (jarak SL + fee 2 sisi)` +
+    (cap ? ` → dibatasi modal ${f(S.modal)} USDT (tanpa leverage)` : '');
+}
+F.addEventListener('input', e => {
+  const n = e.target.name;
+  if (['sl', 'tp', 'size'].includes(n) && F.elements.auto.checked) { F.elements.auto.checked = false; autoFill(); }  // diketik manual → auto mati
+  if (['entry', 'slPct', 'rrT'].includes(n)) autoFill();
+  refresh();
+});
+F.addEventListener('change', e => { if (['side', 'auto'].includes(e.target.name)) autoFill(); refresh(); });
+function fillAutoDefaults() { F.elements.slPct.value = S.slPct; F.elements.rrT.value = S.rrTarget; F.elements.auto.checked = true; autoFill(); }
 
 function validate(d, needPrice = true) {
   if (!d.pair) return 'Pair wajib diisi.';
@@ -186,7 +208,7 @@ function validate(d, needPrice = true) {
 }
 function resetForm() {
   const keep = { mode: F.elements.mode.value };
-  F.reset(); F.elements.date.value = today(); F.elements.mode.value = keep.mode;
+  F.reset(); F.elements.date.value = today(); F.elements.mode.value = keep.mode; fillAutoDefaults();
   $('#fErr').textContent = ''; $('#hargaInfo').textContent = 'Ambil harga = close candle harian terakhir (Binance, UTC) + perubahan 7 hari. Kalau gagal, isi manual.';
   refresh();
 }
@@ -245,6 +267,7 @@ $('#btnHarga').addEventListener('click', async () => {
   try {
     const p = await getPrice(sym);
     if (!F.elements.entry.value) F.elements.entry.value = p.close;
+    autoFill();
     if (p.chg7d != null) F.elements.chg7d.value = p.chg7d.toFixed(2);
     $('#hargaInfo').textContent = `${sym}: close ${fp(p.close)} (candle ${p.day} UTC, berjalan) · 7 hari ${p.chg7d != null ? f(p.chg7d) + '%' : 'data < 8 hari'}`;
     refresh();
@@ -441,11 +464,11 @@ function fillSettings() { for (const k of Object.keys(DEF)) if (FS.elements[k]) 
 FS.addEventListener('submit', e => {
   e.preventDefault();
   const n = {};
-  for (const k of ['modal', 'maxRisk', 'fee', 'maxTrades7d']) { const v = num(FS.elements[k].value); if (v == null || v < 0 || (k !== 'fee' && v === 0)) { $('#setMsg').textContent = `Nilai ${k} tidak valid.`; return; } n[k] = v; }
+  for (const k of ['modal', 'maxRisk', 'fee', 'maxTrades7d', 'slPct', 'rrTarget']) { const v = num(FS.elements[k].value); if (v == null || v < 0 || (k !== 'fee' && v === 0)) { $('#setMsg').textContent = `Nilai ${k} tidak valid.`; return; } n[k] = v; }
   n.gasUrl = FS.elements.gasUrl.value.trim(); n.gasToken = FS.elements.gasToken.value;
   if (n.gasUrl && !/^https:\/\/script\.google(usercontent)?\.com\//.test(n.gasUrl)) { $('#setMsg').textContent = 'URL harus URL Web App script.google.com.'; return; }
   const urlBaru = n.gasUrl && (n.gasUrl !== S.gasUrl || n.gasToken !== S.gasToken);
-  S = Object.assign(S, n); lsSet(LS_S, S); $('#setMsg').textContent = 'Tersimpan.'; refresh();
+  S = Object.assign(S, n); lsSet(LS_S, S); $('#setMsg').textContent = 'Tersimpan.'; if (!F.elements.entry.value) fillAutoDefaults(); refresh();
   if (urlBaru) testSheet();
 });
 const COLS = ['id', 'date', 'pair', 'side', 'mode', 'status', 'entry', 'sl', 'tp', 'size', 'risk', 'riskPct', 'rr', 'setup', 'reason', 'wrong', 'source', 'emotion', 'chg7d',
@@ -514,4 +537,4 @@ $('#tabs').addEventListener('click', e => {
   if (b.dataset.tab === 'jurnal') renderJurnal();
   if (b.dataset.tab === 'analisa') renderAnalisa();
 });
-fillSettings(); F.elements.date.value = today(); refresh(); renderJurnal();
+fillSettings(); F.elements.date.value = today(); fillAutoDefaults(); refresh(); renderJurnal();

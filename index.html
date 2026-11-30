@@ -31,6 +31,10 @@
         <label>Perubahan 7 hari (%)<input type="number" inputmode="decimal" step="any" name="chg7d" placeholder="mis. 12,5"></label>
         <label class="btnlab"><span>&nbsp;</span><button type="button" id="btnHarga" class="ghost">Ambil harga</button></label>
         <p class="hint full" id="hargaInfo">Ambil harga = close candle harian terakhir (Binance, UTC) + perubahan 7 hari. Kalau gagal, isi manual.</p>
+        <label>SL (% dari entry)<input type="number" inputmode="decimal" step="any" name="slPct"></label>
+        <label>Target R:R<input type="number" inputmode="decimal" step="any" name="rrT"></label>
+        <label class="chk autochk"><input type="checkbox" name="auto" checked> Isi otomatis SL, TP, size</label>
+        <p class="hint full" id="autoInfo"></p>
         <label>Entry<input type="number" inputmode="decimal" step="any" name="entry" required></label>
         <label>Stop loss<input type="number" inputmode="decimal" step="any" name="sl"></label>
         <label>Take profit<input type="number" inputmode="decimal" step="any" name="tp"></label>
@@ -104,6 +108,8 @@
         <label>Maks risiko per trade (%)<input type="number" step="any" name="maxRisk"></label>
         <label>Fee per sisi (%)<input type="number" step="any" name="fee"></label>
         <label>Maks trade per 7 hari<input type="number" step="1" name="maxTrades7d"></label>
+        <label>SL default (% dari entry)<input type="number" step="any" name="slPct"></label>
+        <label>Target R:R default<input type="number" step="any" name="rrTarget"></label>
       </div>
       <h3>Sinkron Google Sheet (opsional)</h3>
       <label>URL Web App Apps Script<input name="gasUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>
