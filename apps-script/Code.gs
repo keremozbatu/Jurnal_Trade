@@ -107,9 +107,12 @@ function ringkasan_() {
   const head = ['Ukuran', 'Semua', 'Paper', 'Real'];
   sh.getRange(HR, 1, 1, 4).setValues([head]).setBackground(FILL).setFontWeight('bold').setHorizontalAlignment('center');
   const body = rows.map(r => [r[0], r[1]('*'), r[1]('Paper'), r[1]('Real')]);
-  // label via setValues, rumus via setFormulas (setFormulas selalu sintaks en-US; setValues ikut locale Sheet, di locale ID pemisahnya ';' → #ERROR!)
+  // label via setValues; rumus ditulis koma, bila Sheet ber-locale ';' otomatis ditulis ulang pakai ';'
   sh.getRange(HR + 1, 1, body.length, 1).setValues(body.map(b => [b[0]]));
-  sh.getRange(HR + 1, 2, body.length, 3).setFormulas(body.map(b => b.slice(1)));
+  const fr = sh.getRange(HR + 1, 2, body.length, 3), fm = body.map(b => b.slice(1));
+  fr.setFormulas(fm); SpreadsheetApp.flush();
+  if (fr.getDisplayValues().some(r => r.some(v => v === '#ERROR!')))   // locale pemisah ';' (mis. Indonesia)
+    fr.setFormulas(fm.map(r => r.map(f => f.replace(/("[^"]*")|,/g, (m, q) => q || ';'))));
   rows.forEach((r, i) => sh.getRange(HR + 1 + i, 2, 1, 3).setNumberFormat(r[2]).setHorizontalAlignment('right'));
   const all = sh.getRange(HR, 1, body.length + 1, 4);
   all.setFontFamily(FONT).setFontSize(10).setFontColor(TEKS)
