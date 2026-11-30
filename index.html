@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jurnal Trading</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Jurnal Trading</h1>
+  <nav id="tabs">
+    <button data-tab="cek" class="on">Checklist</button>
+    <button data-tab="jurnal">Jurnal</button>
+    <button data-tab="analisa">Analisa</button>
+    <button data-tab="set">Pengaturan</button>
+  </nav>
+</header>
+
+<main>
+<!-- ================= CHECKLIST ================= -->
+<section id="tab-cek" class="tab on">
+  <div class="grid2">
+    <form id="f" autocomplete="off" class="card">
+      <h2>Checklist pre-trade</h2>
+      <div class="row3">
+        <label>Pair<input name="pair" placeholder="BTCUSDT" required></label>
+        <label>Arah<select name="side"><option value="long">Long</option><option value="short">Short</option></select></label>
+        <label>Mode<select name="mode"><option value="paper">Paper</option><option value="real">Real</option></select></label>
+      </div>
+      <div class="row3">
+        <label>Tanggal<input type="date" name="date" required></label>
+        <label>Perubahan 7 hari (%)<input type="number" step="any" name="chg7d" placeholder="mis. 12,5"></label>
+        <label class="btnlab"><span>&nbsp;</span><button type="button" id="btnHarga" class="ghost">Ambil harga</button></label>
+      </div>
+      <p class="hint" id="hargaInfo">Ambil harga = close candle harian terakhir (Binance, UTC) + perubahan 7 hari. Kalau gagal, isi manual.</p>
+      <div class="row3">
+        <label>Entry<input type="number" step="any" name="entry" required></label>
+        <label>Stop loss<input type="number" step="any" name="sl"></label>
+        <label>Take profit<input type="number" step="any" name="tp"></label>
+      </div>
+      <div class="row3">
+        <label>Size (USDT)<input type="number" step="any" name="size" required></label>
+        <label class="span2">Setup<input name="setup" placeholder="mis. breakout, pullback MA20"></label>
+      </div>
+      <label>Alasan masuk<textarea name="reason" rows="2"></textarea></label>
+      <label>Apa yang bisa bikin trade ini salah?<textarea name="wrong" rows="2"></textarea></label>
+      <div class="row2">
+        <label>Sumber ide<select name="source">
+          <option value="sendiri">Analisa sendiri</option><option value="medsos">Medsos / grup</option>
+          <option value="teman">Teman</option><option value="berita">Berita</option></select></label>
+        <label>Emosi sekarang<select name="emotion">
+          <option value="tenang">Tenang</option><option value="yakin">Sangat yakin</option>
+          <option value="fomo">Takut ketinggalan</option><option value="kesal">Kesal habis rugi</option>
+          <option value="ragu">Ragu</option></select></label>
+      </div>
+      <fieldset class="jujur">
+        <legend>Jawab jujur</legend>
+        <label class="chk"><input type="checkbox" name="tAnchor"> Harga "murah/mahal" karena dibanding harga lama (ATH, harga beli dulu)?</label>
+        <label class="chk"><input type="checkbox" name="tRecency"> Keputusan ini terutama karena kejadian beberapa hari terakhir?</label>
+        <label class="chk"><input type="checkbox" name="tGambler"> Merasa "sudah waktunya" naik/turun, atau "pasti balik"?</label>
+        <label class="chk"><input type="checkbox" name="tAddLoser"> Ini menambah posisi yang sedang rugi?</label>
+      </fieldset>
+      <label id="ovWrap" hidden>Alasan override (wajib karena ada warning TINGGI)<textarea name="override" rows="2"></textarea></label>
+      <p class="hint" id="wSum"></p>
+      <p class="err" id="fErr"></p>
+      <div class="actions">
+        <button type="submit" class="primary">Simpan trade</button>
+        <button type="button" id="btnBatal" class="ghost">Batal trade (catat "dihindari")</button>
+        <button type="button" id="btnReset" class="link">Kosongkan</button>
+      </div>
+    </form>
+
+    <aside class="side">
+      <div class="card" id="riskBox"></div>
+      <div class="card"><h2>Warning bias <span id="wCount" class="muted"></span></h2><div id="wList"></div></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ================= JURNAL ================= -->
+<section id="tab-jurnal" class="tab">
+  <div class="card">
+    <div class="bar">
+      <h2>Jurnal</h2>
+      <div class="filters">
+        <select id="jStatus"><option value="">Semua status</option><option value="open">Open</option><option value="closed">Closed</option><option value="avoided">Dihindari</option></select>
+        <select id="jMode"><option value="">Paper + real</option><option value="paper">Paper</option><option value="real">Real</option></select>
+      </div>
+    </div>
+    <div class="tw"><table id="jTable"></table></div>
+  </div>
+</section>
+
+<!-- ================= ANALISA ================= -->
+<section id="tab-analisa" class="tab">
+  <div class="bar"><h2>Analisa</h2>
+    <div class="filters"><select id="aMode"><option value="">Paper + real</option><option value="paper">Paper</option><option value="real">Real</option></select></div>
+  </div>
+  <div id="aBody"></div>
+</section>
+
+<!-- ================= PENGATURAN ================= -->
+<section id="tab-set" class="tab">
+  <div class="grid2">
+    <form id="fs" class="card">
+      <h2>Pengaturan</h2>
+      <div class="row2">
+        <label>Modal (USDT)<input type="number" step="any" name="modal"></label>
+        <label>Maks risiko per trade (%)<input type="number" step="any" name="maxRisk"></label>
+        <label>Fee per sisi (%)<input type="number" step="any" name="fee"></label>
+        <label>Maks trade per 7 hari<input type="number" step="1" name="maxTrades7d"></label>
+      </div>
+      <h3>Sinkron Google Sheet (opsional)</h3>
+      <label>URL Web App Apps Script<input name="gasUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <label>Token (sama dengan TOKEN di Code.gs)<input name="gasToken" type="password"></label>
+      <div class="actions"><button class="primary">Simpan pengaturan</button></div>
+      <p class="hint" id="setMsg"></p>
+    </form>
+    <div class="card">
+      <h2>Data</h2>
+      <p class="hint">Data utama tersimpan di browser ini (localStorage). Backup rutin pakai JSON atau aktifkan sinkron Sheet.</p>
+      <div class="actions col">
+        <button id="btnCsv" class="ghost">Ekspor CSV</button>
+        <button id="btnJson" class="ghost">Backup JSON</button>
+        <label class="ghost filebtn">Restore JSON<input type="file" id="fJson" accept=".json,application/json" hidden></label>
+        <button id="btnPull" class="ghost">Tarik dari Sheet</button>
+        <button id="btnPush" class="ghost">Kirim semua ke Sheet</button>
+      </div>
+      <p class="hint" id="dataMsg"></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<dialog id="dlg"><div id="dlgBody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
