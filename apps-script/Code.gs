@@ -8,6 +8,8 @@
  *  5. Salin URL /exec + token ke tab Pengaturan di web.
  */
 const TOKEN = 'GANTI-DENGAN-TOKEN-RAHASIA';
+const SHEET_ID = '';  // kosong = script menempel di Sheet; isi ID Sheet bila script berdiri sendiri
+function ss_() { return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive(); }
 
 const SH_J = 'Jurnal', SH_R = 'Ringkasan';
 const JUDUL = 'Jurnal Trading Crypto';
@@ -65,7 +67,7 @@ const letter = n => { let s = ''; while (n) { const m = (n - 1) % 26; s = String
 
 /* ---------- setup sekali ---------- */
 function setup() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   let sh = ss.getSheetByName(SH_J) || ss.insertSheet(SH_J, 0);
   sh.getRange(1, 1).setValue(JUDUL).setFontFamily(FONT).setFontSize(12).setFontWeight('bold').setFontColor(TEKS);
   const h = sh.getRange(HR, 1, 1, NC);
@@ -81,7 +83,7 @@ function setup() {
 }
 
 function ringkasan_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   const sh = ss.getSheetByName(SH_R) || ss.insertSheet(SH_R);
   sh.clear();
   const r0 = HR + 1, rg = n => `${SH_J}!${letter(col(n))}${r0}:${letter(col(n))}`;
@@ -132,7 +134,7 @@ function rapikan_(sh) {
 
 /* ---------- web app ---------- */
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function sheet_() { const sh = SpreadsheetApp.getActive().getSheetByName(SH_J); if (!sh) { setup(); return SpreadsheetApp.getActive().getSheetByName(SH_J); } return sh; }
+function sheet_() { const sh = ss_().getSheetByName(SH_J); if (!sh) { setup(); return ss_().getSheetByName(SH_J); } return sh; }
 function idx_(sh) {
   const n = sh.getLastRow() - HR, m = {};
   if (n > 0) sh.getRange(HR + 1, col('ID'), n, 1).getValues().forEach((r, i) => { if (r[0]) m[r[0]] = HR + 1 + i; });
