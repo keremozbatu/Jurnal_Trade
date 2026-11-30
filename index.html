@@ -27,9 +27,11 @@
         <label>Pair<input name="pair" placeholder="BTCUSDT" required autocapitalize="characters"></label>
         <label>Arah<select name="side"><option value="long">Long</option><option value="short">Short</option></select></label>
         <label>Mode<select name="mode"><option value="paper">Paper</option><option value="real">Real</option></select></label>
+        <label>Pasar<select name="market"><option value="spot">Spot</option><option value="futures">Futures</option></select></label>
+        <label>Leverage (×)<input type="number" inputmode="decimal" step="1" min="1" name="lev" value="1" disabled></label>
         <label>Tanggal<input type="date" name="date" required></label>
         <label>Perubahan 7 hari (%)<input type="number" inputmode="decimal" step="any" name="chg7d" placeholder="mis. 12,5"></label>
-        <label class="btnlab"><span>&nbsp;</span><button type="button" id="btnHarga" class="ghost">Ambil harga</button></label>
+        <label class="btnlab btnwide"><span>&nbsp;</span><button type="button" id="btnHarga" class="ghost">Ambil harga</button></label>
         <p class="hint full" id="hargaInfo">Ambil harga = close candle harian terakhir (Binance, UTC) + perubahan 7 hari. Kalau gagal, isi manual.</p>
         <label>SL (% dari entry)<input type="number" inputmode="decimal" step="any" name="slPct"></label>
         <label>Target R:R<input type="number" inputmode="decimal" step="any" name="rrT"></label>
@@ -38,7 +40,7 @@
         <label>Entry<input type="number" inputmode="decimal" step="any" name="entry" required></label>
         <label>Stop loss<input type="number" inputmode="decimal" step="any" name="sl"></label>
         <label>Take profit<input type="number" inputmode="decimal" step="any" name="tp"></label>
-        <label>Size (USDT)<input type="number" inputmode="decimal" step="any" name="size" required></label>
+        <label>Size (USDT, nilai posisi)<input type="number" inputmode="decimal" step="any" name="size" required></label>
         <label class="wide">Setup<input name="setup" placeholder="mis. breakout, pullback MA20"></label>
       </div>
       <label>Alasan masuk<textarea name="reason" rows="2"></textarea></label>
@@ -93,7 +95,7 @@
 <!-- ================= ANALISA ================= -->
 <section id="tab-analisa" class="tab">
   <div class="bar"><h2>Analisa</h2>
-    <div class="filters"><select id="aMode"><option value="">Paper + real</option><option value="paper">Paper</option><option value="real">Real</option></select></div>
+    <div class="filters"><select id="aMode"><option value="">Paper + real</option><option value="paper">Paper</option><option value="real">Real</option></select><select id="aMarket"><option value="">Spot + futures</option><option value="spot">Spot</option><option value="futures">Futures</option></select></div>
   </div>
   <div id="aBody"></div>
 </section>
@@ -106,10 +108,13 @@
       <div class="row2">
         <label>Modal (USDT)<input type="number" step="any" name="modal"></label>
         <label>Maks risiko per trade (%)<input type="number" step="any" name="maxRisk"></label>
-        <label>Fee per sisi (%)<input type="number" step="any" name="fee"></label>
+        <label>Fee spot per sisi (%)<input type="number" step="any" name="fee"></label>
         <label>Maks trade per 7 hari<input type="number" step="1" name="maxTrades7d"></label>
         <label>SL default (% dari entry)<input type="number" step="any" name="slPct"></label>
         <label>Target R:R default<input type="number" step="any" name="rrTarget"></label>
+        <label>Fee futures per sisi (%)<input type="number" step="any" name="feeFut"></label>
+        <label>Leverage default futures (×)<input type="number" step="1" name="lev"></label>
+        <label>Maintenance margin rate (%)<input type="number" step="any" name="mmr"></label>
       </div>
       <h3>Sinkron Google Sheet (opsional)</h3>
       <label>URL Web App Apps Script<input name="gasUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>

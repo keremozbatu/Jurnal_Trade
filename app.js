@@ -1,7 +1,7 @@
 'use strict';
 /* ============ Penyimpanan ============ */
 const LS_T = 'jt_trades_v1', LS_S = 'jt_settings_v1';
-const DEF = { modal: 1000, maxRisk: 1, fee: 0.1, maxTrades7d: 5, slPct: 1, rrTarget: 2, gasUrl: '', gasToken: '' };
+const DEF = { modal: 1000, maxRisk: 1, fee: 0.1, maxTrades7d: 5, slPct: 1, rrTarget: 2, feeFut: 0.05, lev: 5, mmr: 0.5, gasUrl: '', gasToken: '' };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('Gagal simpan ke browser: ' + e.message); return false; } };
 let S = Object.assign({}, DEF, lsGet(LS_S, {}));
@@ -57,13 +57,20 @@ function calc(d, s = S) {
   const r = {};
   if (d.entry > 0 && d.size > 0) {
     r.qty = d.size / d.entry;
+    if (d.market === 'futures') {
+      const lev = d.lev > 0 ? d.lev : 1;
+      r.margin = d.size / lev; r.marginPct = r.margin / s.modal * 100;
+      // perkiraan likuidasi isolated (tanpa fee & funding): long e×(1−1/lev+mmr), short e×(1+1/lev−mmr)
+      r.liq = d.side === 'long' ? d.entry * (1 - 1 / lev + s.mmr / 100) : d.entry * (1 + 1 / lev - s.mmr / 100);
+      if (r.liq <= 0) r.liq = null; else r.liqDist = Math.abs(d.entry - r.liq) / d.entry;
+    }
     if (d.sl > 0) {
       r.slDist = Math.abs(d.entry - d.sl) / d.entry;            // fraksi
       r.riskPrice = d.size * r.slDist;                            // USDT, tanpa fee
       const L = pnlOf(d, d.sl, s);                                // kena SL: rugi bersih incl. fee masuk+keluar
       r.feeRT = L.fee; r.lossSl = L.pnl; r.risk = -L.pnl;
       r.riskPct = r.risk / s.modal * 100;
-      r.maxSize = (s.modal * s.maxRisk / 100) / (r.slDist + s.fee / 100 * (1 + d.sl / d.entry));
+      r.maxSize = (s.modal * s.maxRisk / 100) / (r.slDist + feeRate(d, s) / 100 * (1 + d.sl / d.entry));
       r.slWrong = d.side === 'long' ? d.sl >= d.entry : d.sl <= d.entry;
     }
     if (d.tp > 0) {
@@ -75,9 +82,10 @@ function calc(d, s = S) {
   }
   return r;
 }
+function feeRate(t, s = S) { return t.feeRate != null ? t.feeRate : (t.market === 'futures' ? s.feeFut : s.fee); }
 function pnlOf(t, exit, s = S) {
   const gross = t.side === 'long' ? t.size * (exit - t.entry) / t.entry : t.size * (t.entry - exit) / t.entry;
-  const fee = (t.size + t.size * exit / t.entry) * s.fee / 100;
+  const fee = (t.size + t.size * exit / t.entry) * feeRate(t, s) / 100;
   return { gross, fee, pnl: gross - fee };
 }
 
@@ -94,6 +102,8 @@ function evaluate(d, trades = T, s = S) {
   if (!(d.sl > 0)) w.push(W('loss', 'high', 'Tanpa stop loss', 'Tentukan level invalidasi dan pasang SL sebelum masuk.'));
   else if (c.slWrong) w.push(W('loss', 'high', 'SL di sisi yang salah dari entry', 'Long: SL di bawah entry. Short: SL di atas entry.'));
   if (c.rr != null && c.rr < 1) w.push(W('loss', 'med', `R:R ${f(c.rr)} (< 1)`, 'Cari TP yang realistis ≥ 1R, atau lewatkan trade ini.'));
+  if (c.liq != null && d.sl > 0 && !c.slWrong && (d.side === 'long' ? d.sl <= c.liq : d.sl >= c.liq))
+    w.push(W('loss', 'high', `Likuidasi ≈ ${fp(c.liq)} kena sebelum SL ${fp(d.sl)}`, 'Turunkan leverage atau rapatkan SL sampai SL jauh sebelum harga likuidasi.'));
   if (c.tpWrong) w.push(W('loss', 'med', 'TP di sisi yang salah dari entry', 'Periksa lagi arah dan level TP.'));
   const l2 = closed.slice(-2);
   if (l2.length === 2 && l2.every(t => t.pnl < 0) && d.emotion === 'kesal')
@@ -111,6 +121,9 @@ function evaluate(d, trades = T, s = S) {
     const n7 = active().filter(t => t.id !== d.id && t.date && dayDiff(d.date, t.date) >= 0 && dayDiff(d.date, t.date) < 7).length;
     if (n7 >= s.maxTrades7d) w.push(W('over', 'med', `Ini trade ke-${n7 + 1} dalam 7 hari (batas ${s.maxTrades7d})`, 'Overtrading menggerus modal lewat fee & keputusan buruk. Pilih hanya setup terbaik.'));
   }
+  if (d.market === 'futures' && d.lev > 10) w.push(W('over', 'med', `Leverage tinggi (${f(d.lev, 0)}×)`, 'Leverage tidak mengubah risiko per trade bila size dari SL, tapi mendekatkan likuidasi dan menggoda size besar. Pakai leverage serendah mungkin.'));
+  if (c.margin != null && c.margin > s.modal) w.push(W('over', 'high', `Margin ${f(c.margin)} USDT > modal ${f(s.modal)} USDT`, 'Kecilkan size atau naikkan leverage seperlunya saja.'));
+  if (d.market !== 'futures' && d.size > s.modal) w.push(W('over', 'high', `Size ${f(d.size)} USDT > modal (spot tanpa leverage)`, 'Kecilkan size, atau pilih Futures bila memang pakai leverage.'));
   if (d.emotion === 'yakin') w.push(W('over', 'med', 'Merasa sangat yakin', 'Rasa yakin tidak menambah peluang. Cek lagi skenario salahnya.'));
   // --- fomo
   if (d.source === 'medsos' || d.source === 'teman') w.push(W('fomo', 'high', `Ide dari ${d.source === 'medsos' ? 'medsos/grup' : 'teman'}`, 'Verifikasi dengan setup sendiri. Kalau tidak cocok dengan aturanmu, lewatkan.'));
@@ -141,6 +154,8 @@ function readForm() {
   const g = n => F.elements[n];
   return {
     pair: normPair(g('pair').value), side: g('side').value, mode: g('mode').value, date: g('date').value,
+    market: g('market').value, lev: g('market').value === 'futures' ? (num(g('lev').value) || 1) : 1,
+    feeRate: g('market').value === 'futures' ? S.feeFut : S.fee,
     entry: num(g('entry').value), sl: num(g('sl').value), tp: num(g('tp').value), size: num(g('size').value),
     setup: g('setup').value.trim(), reason: g('reason').value.trim(), wrong: g('wrong').value.trim(),
     source: g('source').value, emotion: g('emotion').value, chg7d: num(g('chg7d').value),
@@ -171,9 +186,11 @@ function refresh() {
     <span>Fee (masuk + keluar di SL)</span><b>${c.feeRT != null ? f(c.feeRT) + ' USDT' : '—'}</b>
     <span>Risiko % modal (batas ${f(S.maxRisk, 1)}%)</span><b class="${c.riskPct > S.maxRisk ? 'neg' : ''}">${c.riskPct != null ? f(c.riskPct) + '%' : '—'}</b>
     <span>R:R harga / bersih fee</span><b>${c.rr != null ? f(c.rr) : '—'} / ${c.rrNet != null ? f(c.rrNet) : '—'}</b>
+    ${d.market === 'futures' ? `<span>Margin (${f(d.lev, 0)}×)</span><b>${c.margin != null ? f(c.margin) + ' USDT (' + f(c.marginPct, 1) + '% modal)' : '—'}</b>
+    <span>Likuidasi ≈ (isolated)</span><b class="${c.liq != null ? 'neg' : ''}">${c.liq != null ? fp(c.liq) + ' (' + f(c.liqDist * 100) + '%)' : '—'}</b>` : ''}
     <span>Size maks (risiko ${f(S.maxRisk, 1)}%)</span><b>${c.maxSize != null ? f(c.maxSize) + ' USDT' : '—'}</b>
   </div>
-  <div class="note">Modal ${f(S.modal)} USDT · fee ${f(S.fee)}%/sisi · paper closed: ${paperDone}/30${d.mode === 'real' && paperDone < 30 ? ' — <b class="neg">belum 30 trade paper, disarankan tetap paper</b>' : ''}</div>`;
+  <div class="note">${d.market === 'futures' ? 'Futures' : 'Spot'} · modal ${f(S.modal)} USDT · fee ${f(feeRate(d))}%/sisi${d.market === 'futures' ? ' · MMR ' + f(S.mmr) + '% · funding dicatat saat tutup' : ''} · paper closed: ${paperDone}/30${d.mode === 'real' && paperDone < 30 ? ' — <b class="neg">belum 30 trade paper, disarankan tetap paper</b>' : ''}</div>`;
   return { d, w, c };
 }
 /* ---- isi otomatis SL / TP / size ---- */
@@ -186,19 +203,22 @@ function autoFill() {
   const dir = g('side').value === 'long' ? 1 : -1;
   g('sl').value = rndP(e * (1 - dir * p / 100), e);
   g('tp').value = rr > 0 ? rndP(e * (1 + dir * p / 100 * rr), e) : '';
-  let size = (S.modal * S.maxRisk / 100) / (p / 100 + S.fee / 100 * (2 - dir * p / 100)), cap = false;   // fee keluar dihitung di harga SL
-  if (size > S.modal) { size = S.modal; cap = true; }
+  const fut = g('market').value === 'futures', lev = fut ? (num(g('lev').value) || 1) : 1, fr = fut ? S.feeFut : S.fee;
+  let size = (S.modal * S.maxRisk / 100) / (p / 100 + fr / 100 * (2 - dir * p / 100)), cap = false;   // fee keluar dihitung di harga SL
+  const capV = S.modal * lev;                               // spot: modal; futures: margin ≤ modal
+  if (size > capV) { size = capV; cap = true; }
   g('size').value = Math.floor(size * 100) / 100;          // dibulatkan ke bawah → risiko tidak lewat batas
   $('#autoInfo').textContent = `SL ${f(p)}% · TP ${rr > 0 ? f(rr) + 'R = ' + f(p * rr) + '%' : '—'} · size = risiko ${f(S.maxRisk, 1)}% modal ÷ (jarak SL + fee 2 sisi)` +
-    (cap ? ` → dibatasi modal ${f(S.modal)} USDT (tanpa leverage)` : '');
+    (cap ? (fut ? ` → dibatasi margin = modal (${f(lev, 0)}× → ${f(capV)} USDT)` : ` → dibatasi modal ${f(S.modal)} USDT (tanpa leverage)`) : '');
 }
 F.addEventListener('input', e => {
   const n = e.target.name;
   if (['sl', 'tp', 'size'].includes(n) && F.elements.auto.checked) { F.elements.auto.checked = false; autoFill(); }  // diketik manual → auto mati
-  if (['entry', 'slPct', 'rrT'].includes(n)) autoFill();
+  if (['entry', 'slPct', 'rrT', 'lev'].includes(n)) autoFill();
   refresh();
 });
-F.addEventListener('change', e => { if (['side', 'auto'].includes(e.target.name)) autoFill(); refresh(); });
+function setMarketUI() { const fut = F.elements.market.value === 'futures'; F.elements.lev.disabled = !fut; F.elements.lev.value = fut ? (num(F.elements.lev.value) > 1 ? F.elements.lev.value : S.lev) : 1; }
+F.addEventListener('change', e => { if (e.target.name === 'market') setMarketUI(); if (['side', 'auto', 'market'].includes(e.target.name)) autoFill(); refresh(); });
 function fillAutoDefaults() { F.elements.slPct.value = S.slPct; F.elements.rrT.value = S.rrTarget; F.elements.auto.checked = true; autoFill(); }
 
 function validate(d, needPrice = true) {
@@ -211,15 +231,15 @@ function validate(d, needPrice = true) {
   return '';
 }
 function resetForm() {
-  const keep = { mode: F.elements.mode.value };
-  F.reset(); F.elements.date.value = today(); F.elements.mode.value = keep.mode; fillAutoDefaults();
+  const keep = { mode: F.elements.mode.value, market: F.elements.market.value, lev: F.elements.lev.value };
+  F.reset(); F.elements.date.value = today(); F.elements.mode.value = keep.mode; F.elements.market.value = keep.market; F.elements.lev.value = keep.lev; setMarketUI(); fillAutoDefaults();
   $('#fErr').textContent = ''; $('#hargaInfo').textContent = 'Ambil harga = close candle harian terakhir (Binance, UTC) + perubahan 7 hari. Kalau gagal, isi manual.';
   refresh();
 }
 function buildTrade(d, w, c, status) {
   const now = new Date().toISOString();
   return Object.assign({}, d, { id: uid(), createdAt: now, updatedAt: now, status,
-    warnings: w, risk: c.risk ?? null, riskPct: c.riskPct ?? null, rr: c.rr ?? null,
+    warnings: w, risk: c.risk ?? null, riskPct: c.riskPct ?? null, rr: c.rr ?? null, margin: c.margin ?? null, liq: c.liq ?? null, funding: null,
     exitDate: '', exitPrice: null, exitNote: '', closedAt: '', pnl: null, r: null, holdDays: null, slMoved: false });
 }
 F.addEventListener('submit', e => {
@@ -291,8 +311,8 @@ function renderJurnal() {
   const list = T.filter(t => (!fs || t.status === fs) && (!fm || t.mode === fm))
     .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
   if (!list.length) { $('#jTable').innerHTML = '<tr><td class="muted">Belum ada trade.</td></tr>'; return; }
-  $('#jTable').innerHTML = `<thead><tr><th>Tanggal</th><th>Pair</th><th>Arah</th><th>Mode</th><th class="n">Entry</th><th class="n">SL</th><th class="n">TP</th><th class="n">Size</th><th class="n">Risk %</th><th>Warning</th><th>Status</th><th class="n">Exit</th><th class="n">P/L USDT</th><th class="n">R</th><th></th></tr></thead><tbody>` +
-    list.map(t => `<tr><td>${esc(t.date)}</td><td>${esc(t.pair)}</td><td>${t.side === 'long' ? 'Long' : 'Short'}</td><td>${t.mode === 'real' ? 'Real' : 'Paper'}</td>
+  $('#jTable').innerHTML = `<thead><tr><th>Tanggal</th><th>Pair</th><th>Arah</th><th>Mode</th><th>Pasar</th><th class="n">Entry</th><th class="n">SL</th><th class="n">TP</th><th class="n">Size</th><th class="n">Risk %</th><th>Warning</th><th>Status</th><th class="n">Exit</th><th class="n">P/L USDT</th><th class="n">R</th><th></th></tr></thead><tbody>` +
+    list.map(t => `<tr><td>${esc(t.date)}</td><td>${esc(t.pair)}</td><td>${t.side === 'long' ? 'Long' : 'Short'}</td><td>${t.mode === 'real' ? 'Real' : 'Paper'}</td><td>${t.market === 'futures' ? 'Fut ' + f(t.lev, 0) + '×' : 'Spot'}</td>
       <td class="n">${fp(t.entry)}</td><td class="n">${fp(t.sl)}</td><td class="n">${fp(t.tp)}</td><td class="n">${f(t.size)}</td><td class="n">${f(t.riskPct)}</td>
       <td>${wBadge(t)}${t.slMoved ? ' <span class="lvl high">SL digeser</span>' : ''}</td><td><span class="st">${ST[t.status]}</span></td>
       <td class="n">${t.exitPrice != null ? fp(t.exitPrice) : ''}</td><td class="n ${sgn(t.pnl)}">${t.pnl != null ? f(t.pnl) : ''}</td><td class="n ${sgn(t.r)}">${t.r != null ? f(t.r) : ''}</td>
@@ -312,6 +332,7 @@ function openClose(id) {
    <form id="fc"><div class="row2"><label>Tanggal exit<input type="date" name="exitDate" value="${today()}" required></label>
    <label>Harga exit<input type="number" inputmode="decimal" step="any" name="exitPrice" required></label></div>
    <div class="actions" style="margin:-4px 0 10px"><button type="button" class="ghost" id="cHarga">Ambil harga terakhir</button></div>
+   ${t.market === 'futures' ? '<label>Funding total (USDT): + diterima, − dibayar<input type="number" inputmode="decimal" step="any" name="funding" value="0"></label>' : ''}
    <label>Catatan exit<textarea name="exitNote" rows="2" placeholder="kena SL / TP / exit manual karena..."></textarea></label>
    <p class="err" id="cErr"></p><p id="cPrev" class="hint"></p>
    <div class="actions"><button class="primary">Simpan exit</button><button type="button" class="ghost" id="cX">Batal</button></div></form>`;
@@ -319,7 +340,8 @@ function openClose(id) {
   const prev = () => {
     const x = num(fc.elements.exitPrice.value); if (!(x > 0)) { $('#cPrev').textContent = ''; return; }
     const p = pnlOf(t, x), rp = t.sl > 0 ? t.size * Math.abs(t.entry - t.sl) / t.entry : null;
-    $('#cPrev').innerHTML = `P/L bersih: <b class="${sgn(p.pnl)}">${f(p.pnl)} USDT</b> (fee ${f(p.fee)}) · R: ${rp ? f(p.pnl / rp) : '—'}`;
+    const fd = fc.elements.funding ? (num(fc.elements.funding.value) || 0) : 0; p.pnl += fd;
+    $('#cPrev').innerHTML = `P/L bersih: <b class="${sgn(p.pnl)}">${f(p.pnl)} USDT</b> (fee ${f(p.fee)}${fc.elements.funding ? ', funding ' + f(fd) : ''}) · R: ${rp ? f(p.pnl / rp) : '—'}`;
   };
   fc.addEventListener('input', prev);
   $('#cX').onclick = () => dlg.close();
@@ -334,9 +356,10 @@ function openClose(id) {
     if (dayDiff(ed, t.date) < 0) { $('#cErr').textContent = 'Tanggal exit sebelum tanggal entry.'; return; }
     if (Math.abs(x / t.entry - 1) > 0.5 && !confirm(`Harga exit ${fp(x)} beda > 50% dari entry ${fp(t.entry)}. Yakin tidak salah ketik?`)) return;
     const p = pnlOf(t, x), rp = t.sl > 0 ? t.size * Math.abs(t.entry - t.sl) / t.entry : null;
+    const funding = fc.elements.funding ? (num(fc.elements.funding.value) || 0) : null; p.pnl += funding || 0;
     const slMoved = t.sl > 0 && (t.side === 'long' ? x < t.sl * (1 - 0.003) : x > t.sl * (1 + 0.003));
     Object.assign(t, { status: 'closed', exitDate: ed, exitPrice: x, exitNote: fc.elements.exitNote.value.trim(), closedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(), pnl: p.pnl, fee: p.fee, r: rp ? p.pnl / rp : null, holdDays: dayDiff(ed, t.date), slMoved });
+      updatedAt: new Date().toISOString(), pnl: p.pnl, fee: p.fee, funding, r: rp ? p.pnl / rp : null, holdDays: dayDiff(ed, t.date), slMoved });
     if (slMoved) t.warnings = (t.warnings || []).concat([W('loss', 'high', 'SL digeser: exit lewat SL > 0,3%', 'SL adalah janji ke diri sendiri. Pasang SL di exchange, bukan mental stop.')]);
     saveT(); sync('upsert', [t]); dlg.close(); renderJurnal();
     toast(slMoved ? '⚠ Exit lewat SL > 0,3% → ditandai "SL digeser" (loss aversion).' : `Trade ditutup: ${f(p.pnl)} USDT.`);
@@ -348,10 +371,10 @@ function openDetail(id) {
   const src = { sendiri: 'Analisa sendiri', medsos: 'Medsos / grup', teman: 'Teman', berita: 'Berita' }[t.source];
   const emo = { tenang: 'Tenang', yakin: 'Sangat yakin', fomo: 'Takut ketinggalan', kesal: 'Kesal habis rugi', ragu: 'Ragu' }[t.emotion];
   $('#dlgBody').innerHTML = `<h2>${esc(t.pair)} ${t.side} · ${ST[t.status]}</h2>
-   <div class="kv"><span>Tanggal</span><b>${esc(t.date)}</b><span>Mode</span><b>${t.mode}</b><span>Setup</span><b>${esc(t.setup) || '—'}</b>
+   <div class="kv"><span>Tanggal</span><b>${esc(t.date)}</b><span>Mode / pasar</span><b>${t.mode} / ${t.market === 'futures' ? 'Futures ' + f(t.lev, 0) + '× · margin ' + f(t.margin) + ' · likuidasi ≈ ' + fp(t.liq) : 'Spot'}</b><span>Setup</span><b>${esc(t.setup) || '—'}</b>
    <span>Sumber / emosi</span><b>${src} / ${emo}</b><span>Perubahan 7 hari</span><b>${t.chg7d != null ? f(t.chg7d) + '%' : '—'}</b>
    <span>Risiko</span><b>${f(t.risk)} USDT (${f(t.riskPct)}%)</b><span>R:R</span><b>${f(t.rr)}</b>
-   ${t.status === 'closed' ? `<span>Exit</span><b>${esc(t.exitDate)} @ ${fp(t.exitPrice)}</b><span>P/L · R · tahan</span><b class="${sgn(t.pnl)}">${f(t.pnl)} USDT · ${f(t.r)} R · ${t.holdDays} hari</b>` : ''}</div>
+   ${t.status === 'closed' ? `<span>Exit</span><b>${esc(t.exitDate)} @ ${fp(t.exitPrice)}</b>${t.funding != null ? `<span>Funding</span><b>${f(t.funding)} USDT</b>` : ''}<span>P/L · R · tahan</span><b class="${sgn(t.pnl)}">${f(t.pnl)} USDT · ${f(t.r)} R · ${t.holdDays} hari</b>` : ''}</div>
    <h3>Alasan masuk</h3><p>${esc(t.reason) || '<span class="muted">—</span>'}</p>
    <h3>Yang bisa bikin salah</h3><p>${esc(t.wrong) || '<span class="muted">—</span>'}</p>
    ${t.override ? `<h3>Alasan override</h3><p>${esc(t.override)}</p>` : ''}
@@ -379,8 +402,8 @@ function stats(list) {
     nW: wins.length, nL: loss.length };
 }
 function renderAnalisa() {
-  const fm = $('#aMode').value;
-  const all = T.filter(t => !fm || t.mode === fm);
+  const fm = $('#aMode').value, fk = $('#aMarket').value;
+  const all = T.filter(t => (!fm || t.mode === fm) && (!fk || (t.market || 'spot') === fk));
   const cl = closedSorted(all);
   const s = stats(cl);
   // equity & DD
@@ -461,6 +484,7 @@ function drawEquity(wrap, pts) {
   $('#hit', wrap).addEventListener('pointerleave', hide);
 }
 $('#aMode').addEventListener('change', renderAnalisa);
+$('#aMarket').addEventListener('change', renderAnalisa);
 
 /* ============ Pengaturan & data ============ */
 const FS = $('#fs');
@@ -468,15 +492,15 @@ function fillSettings() { for (const k of Object.keys(DEF)) if (FS.elements[k]) 
 FS.addEventListener('submit', e => {
   e.preventDefault();
   const n = {};
-  for (const k of ['modal', 'maxRisk', 'fee', 'maxTrades7d', 'slPct', 'rrTarget']) { const v = num(FS.elements[k].value); if (v == null || v < 0 || (k !== 'fee' && v === 0)) { $('#setMsg').textContent = `Nilai ${k} tidak valid.`; return; } n[k] = v; }
+  for (const k of ['modal', 'maxRisk', 'fee', 'maxTrades7d', 'slPct', 'rrTarget', 'feeFut', 'lev', 'mmr']) { const v = num(FS.elements[k].value); if (v == null || v < 0 || (!['fee', 'feeFut', 'mmr'].includes(k) && v === 0) || (k === 'lev' && v < 1)) { $('#setMsg').textContent = `Nilai ${k} tidak valid.`; return; } n[k] = v; }
   n.gasUrl = FS.elements.gasUrl.value.trim(); n.gasToken = FS.elements.gasToken.value;
   if (n.gasUrl && !/^https:\/\/script\.google(usercontent)?\.com\//.test(n.gasUrl)) { $('#setMsg').textContent = 'URL harus URL Web App script.google.com.'; return; }
   const urlBaru = n.gasUrl && (n.gasUrl !== S.gasUrl || n.gasToken !== S.gasToken);
   S = Object.assign(S, n); lsSet(LS_S, S); $('#setMsg').textContent = 'Tersimpan.'; if (!F.elements.entry.value) fillAutoDefaults(); refresh();
   if (urlBaru) testSheet();
 });
-const COLS = ['id', 'date', 'pair', 'side', 'mode', 'status', 'entry', 'sl', 'tp', 'size', 'risk', 'riskPct', 'rr', 'setup', 'reason', 'wrong', 'source', 'emotion', 'chg7d',
-  'tAnchor', 'tRecency', 'tGambler', 'tAddLoser', 'override', 'warnHigh', 'warnMed', 'biases', 'warnings', 'exitDate', 'exitPrice', 'exitNote', 'pnl', 'fee', 'r', 'holdDays', 'slMoved', 'createdAt', 'updatedAt'];
+const COLS = ['id', 'date', 'pair', 'side', 'mode', 'market', 'lev', 'status', 'entry', 'sl', 'tp', 'liq', 'size', 'margin', 'feeRate', 'risk', 'riskPct', 'rr', 'setup', 'reason', 'wrong', 'source', 'emotion', 'chg7d',
+  'tAnchor', 'tRecency', 'tGambler', 'tAddLoser', 'override', 'warnHigh', 'warnMed', 'biases', 'warnings', 'exitDate', 'exitPrice', 'exitNote', 'pnl', 'fee', 'funding', 'r', 'holdDays', 'slMoved', 'createdAt', 'updatedAt'];
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 $('#btnCsv').addEventListener('click', () => {
   const q = v => { if (typeof v === 'number') v = Number.isFinite(v) ? +v.toFixed(8) : ''; v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
@@ -541,4 +565,4 @@ $('#tabs').addEventListener('click', e => {
   if (b.dataset.tab === 'jurnal') renderJurnal();
   if (b.dataset.tab === 'analisa') renderAnalisa();
 });
-fillSettings(); F.elements.date.value = today(); fillAutoDefaults(); refresh(); renderJurnal();
+fillSettings(); F.elements.date.value = today(); setMarketUI(); fillAutoDefaults(); refresh(); renderJurnal();
