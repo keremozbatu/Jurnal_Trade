@@ -20,6 +20,10 @@ Modal 1000 USDT · risiko maks 1%/trade · fee 0,1%/sisi · maks 5 trade/7 hari.
 - CSV: pemisah koma, desimal titik, UTF-8 (cocok Google Sheets; Excel lokal Indonesia pakai Data > From Text/CSV).
 
 ## Sinkron Google Sheet (opsional)
-1. Google Sheet baru → Extensions → Apps Script → tempel `apps-script/Code.gs`, ganti `TOKEN`.
-2. Deploy → New deployment → Web app, Execute as: Me, Access: Anyone.
-3. Tempel URL `/exec` + token di tab Pengaturan → "Kirim semua ke Sheet".
+1. Buat Google Sheet baru → Extensions → Apps Script → hapus isi `Code.gs`, tempel `apps-script/Code.gs`.
+2. Ganti `TOKEN` (min 16 karakter, bebas) → Save.
+3. Pilih fungsi `setup` → Run → izinkan akses. Terbentuk sheet **Jurnal** (1 baris per trade) dan **Ringkasan** (rumus: closed/open/dihindari, total P/L, expectancy, avg R, PF, win rate, lama tahan, SL digeser; kolom Semua/Paper/Real).
+4. Deploy → New deployment → Web app. Execute as: Me, Who has access: Anyone → Deploy, salin URL `/exec`.
+5. Web → Pengaturan → tempel URL + token → Simpan. Web otomatis tes koneksi dan mengirim semua trade. Selanjutnya sinkron otomatis tiap simpan/tutup/hapus.
+
+Catatan: token jangan ditulis di repo (repo public). Ganti kode `Code.gs` → Deploy → Manage deployments → edit → Version: New version (URL tetap).

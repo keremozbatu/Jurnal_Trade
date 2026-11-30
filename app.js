@@ -444,7 +444,9 @@ FS.addEventListener('submit', e => {
   for (const k of ['modal', 'maxRisk', 'fee', 'maxTrades7d']) { const v = num(FS.elements[k].value); if (v == null || v < 0 || (k !== 'fee' && v === 0)) { $('#setMsg').textContent = `Nilai ${k} tidak valid.`; return; } n[k] = v; }
   n.gasUrl = FS.elements.gasUrl.value.trim(); n.gasToken = FS.elements.gasToken.value;
   if (n.gasUrl && !/^https:\/\/script\.google(usercontent)?\.com\//.test(n.gasUrl)) { $('#setMsg').textContent = 'URL harus URL Web App script.google.com.'; return; }
+  const urlBaru = n.gasUrl && (n.gasUrl !== S.gasUrl || n.gasToken !== S.gasToken);
   S = Object.assign(S, n); lsSet(LS_S, S); $('#setMsg').textContent = 'Tersimpan.'; refresh();
+  if (urlBaru) testSheet();
 });
 const COLS = ['id', 'date', 'pair', 'side', 'mode', 'status', 'entry', 'sl', 'tp', 'size', 'risk', 'riskPct', 'rr', 'setup', 'reason', 'wrong', 'source', 'emotion', 'chg7d',
   'tAnchor', 'tRecency', 'tGambler', 'tAddLoser', 'override', 'warnHigh', 'warnMed', 'biases', 'warnings', 'exitDate', 'exitPrice', 'exitNote', 'pnl', 'fee', 'r', 'holdDays', 'slMoved', 'createdAt', 'updatedAt'];
@@ -479,6 +481,16 @@ async function sync(action, trades) {
   if (!S.gasUrl) return;
   try { await gasPost(action === 'delete' ? { action: 'delete', ids: trades.map(t => t.id) } : { action: 'upsert', trades }); }
   catch (e) { toast('Sinkron Sheet gagal (data tetap aman di browser): ' + e.message); }
+}
+async function testSheet() {
+  $('#setMsg').textContent = 'Tersimpan. Tes koneksi Sheet…';
+  try {
+    const r = await fetch(S.gasUrl + '?token=' + encodeURIComponent(S.gasToken)); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'gagal');
+    const m = merge(j.trades);
+    if (T.length) await gasPost({ action: 'upsert', trades: T });
+    $('#setMsg').textContent = `Sheet terhubung ✓ — tarik ${m.add} baru, kirim ${T.length} trade. Selanjutnya sinkron otomatis tiap simpan/tutup/hapus.`;
+    renderJurnal(); refresh();
+  } catch (e) { $('#setMsg').textContent = 'Tersimpan, tapi koneksi Sheet gagal: ' + e.message + '. Cek URL /exec, token, dan akses "Anyone".'; }
 }
 $('#btnPush').addEventListener('click', async () => {
   if (!S.gasUrl) { $('#dataMsg').textContent = 'Isi URL Web App dulu di Pengaturan.'; return; }
