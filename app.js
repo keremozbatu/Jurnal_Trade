@@ -60,15 +60,17 @@ function calc(d, s = S) {
     if (d.sl > 0) {
       r.slDist = Math.abs(d.entry - d.sl) / d.entry;            // fraksi
       r.riskPrice = d.size * r.slDist;                            // USDT, tanpa fee
-      r.feeRT = d.size * s.fee / 100 * 2;                         // fee masuk+keluar (aprox)
-      r.risk = r.riskPrice + r.feeRT;
+      const L = pnlOf(d, d.sl, s);                                // kena SL: rugi bersih incl. fee masuk+keluar
+      r.feeRT = L.fee; r.lossSl = L.pnl; r.risk = -L.pnl;
       r.riskPct = r.risk / s.modal * 100;
-      r.maxSize = (s.modal * s.maxRisk / 100) / (r.slDist + 2 * s.fee / 100);
+      r.maxSize = (s.modal * s.maxRisk / 100) / (r.slDist + s.fee / 100 * (1 + d.sl / d.entry));
       r.slWrong = d.side === 'long' ? d.sl >= d.entry : d.sl <= d.entry;
     }
     if (d.tp > 0) {
       r.tpWrong = d.side === 'long' ? d.tp <= d.entry : d.tp >= d.entry;
       if (d.sl > 0 && d.entry !== d.sl) r.rr = Math.abs(d.tp - d.entry) / Math.abs(d.entry - d.sl);
+      const G = pnlOf(d, d.tp, s); r.gainTp = G.pnl;              // kena TP: untung bersih incl. fee
+      if (r.risk > 0) r.rrNet = r.gainTp / r.risk;
     }
   }
   return r;
@@ -164,9 +166,11 @@ function refresh() {
   $('#riskBox').innerHTML = `<h2>Risiko</h2><div class="kv">
     <span>Qty</span><b>${c.qty != null ? f(c.qty, 6) : '—'}</b>
     <span>Jarak SL</span><b>${c.slDist != null ? f(c.slDist * 100) + '%' : '—'}</b>
-    <span>Risiko (harga + fee)</span><b>${c.risk != null ? f(c.risk) + ' USDT' : '—'}</b>
-    <span>Risiko % modal</span><b class="${c.riskPct > S.maxRisk ? 'neg' : ''}">${c.riskPct != null ? f(c.riskPct) + '%' : '—'}</b>
-    <span>R:R</span><b>${c.rr != null ? f(c.rr) : '—'}</b>
+    <span>Potensi rugi (kena SL)</span><b class="${c.lossSl != null ? 'neg' : ''}">${c.lossSl != null ? f(c.lossSl) + ' USDT' : '—'}</b>
+    <span>Potensi untung (kena TP)</span><b class="${c.gainTp != null ? 'pos' : ''}">${c.gainTp != null ? '+' + f(c.gainTp) + ' USDT (+' + f(c.gainTp / S.modal * 100) + '%)' : '—'}</b>
+    <span>Fee (masuk + keluar di SL)</span><b>${c.feeRT != null ? f(c.feeRT) + ' USDT' : '—'}</b>
+    <span>Risiko % modal (batas ${f(S.maxRisk, 1)}%)</span><b class="${c.riskPct > S.maxRisk ? 'neg' : ''}">${c.riskPct != null ? f(c.riskPct) + '%' : '—'}</b>
+    <span>R:R harga / bersih fee</span><b>${c.rr != null ? f(c.rr) : '—'} / ${c.rrNet != null ? f(c.rrNet) : '—'}</b>
     <span>Size maks (risiko ${f(S.maxRisk, 1)}%)</span><b>${c.maxSize != null ? f(c.maxSize) + ' USDT' : '—'}</b>
   </div>
   <div class="note">Modal ${f(S.modal)} USDT · fee ${f(S.fee)}%/sisi · paper closed: ${paperDone}/30${d.mode === 'real' && paperDone < 30 ? ' — <b class="neg">belum 30 trade paper, disarankan tetap paper</b>' : ''}</div>`;
@@ -182,7 +186,7 @@ function autoFill() {
   const dir = g('side').value === 'long' ? 1 : -1;
   g('sl').value = rndP(e * (1 - dir * p / 100), e);
   g('tp').value = rr > 0 ? rndP(e * (1 + dir * p / 100 * rr), e) : '';
-  let size = (S.modal * S.maxRisk / 100) / (p / 100 + 2 * S.fee / 100), cap = false;
+  let size = (S.modal * S.maxRisk / 100) / (p / 100 + S.fee / 100 * (2 - dir * p / 100)), cap = false;   // fee keluar dihitung di harga SL
   if (size > S.modal) { size = S.modal; cap = true; }
   g('size').value = Math.floor(size * 100) / 100;          // dibulatkan ke bawah → risiko tidak lewat batas
   $('#autoInfo').textContent = `SL ${f(p)}% · TP ${rr > 0 ? f(rr) + 'R = ' + f(p * rr) + '%' : '—'} · size = risiko ${f(S.maxRisk, 1)}% modal ÷ (jarak SL + fee 2 sisi)` +
